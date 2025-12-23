@@ -1,0 +1,145 @@
+-------- Docker Studying notes -----------------------------
+-----------------------------------------------------------
+-> All containers share the kernel of the Host, and each container is just a process
+-> Kernel manages applications and hardware resources
+
+-> A [dockerfile] is included to a project, which includes instruction docker uses to pack to the whole project to a [Docker Image]
+==> Docker image components:
+ 	-> cut-down OS
+	-> Runtime environment
+	-> Application files
+	-> Third-party libraries
+	-> Environment variables
+
+-> Packed up [Docker image] is then loaded a [Docker container]
+		=> instead of [$ my_app] => [$ Docker run .. ] to run the application in an isolated environment
+
+=> Docker image can be then pushed to [Docker registery] so anyone can use it.
+
+
+=> Layer Caching: Docker builds images in layers. If you change one line of code, Docker has to rebuild every layer after that line.
+
+-------[Dockerfile]------------------------------------------
+=> starting point should be from an image, like [linux] image containing it's own file system
+or [node] image whilch is also based on linux image.
+images can be found on [Docker hub]: 
+
+		- FROM node:alpine  /* after the colon [:] a linux distro is specified on top of which node will be  */
+		- COPY . /app  /* copy everything in this directory 'on the host' to /app directory on the alpine linux image */
+		- CMD node /app/app.js /* Running a command on the alpine linux to run the application  */
+		
+		/* We can also specify a working directory as so:
+			- WORKDIR /app
+			- CMD node app.js */
+
+@@@@@@@@@@@@@@@@@@
+	It's better to use:
+		- CMD ["node", "app.js"]
+		/*  The square bracket version allows Docker to send termination signals (like SIGTERM) directly to the Node process.
+		This ensures your app shuts down gracefully rather than being "killed" instantly */
+@@@@@@@@@@@@@@@@@@
+
+==========TIP=====================
+Copy your package.json and run npm install before you copy the rest of your source code.
+This way, if you change your code but not your dependencies, Docker skips the slow npm install step.
+
+		- FROM node:alpine
+		- WORKDIR /app
+		- COPY package.json .
+		- RUN npm install      # This layer is cached unless package.json changes
+		- COPY . .             # This layer changes whenever you edit code
+		- CMD ["node", "app.js"]
+=================================
+
+--------------[Docker Image]-------------------------------------------
+	- docker build -t [tag] [path to the app containing the 'Dockerfile']
+		- docker build -t hello-docker . /* -t specifying a tag to the docker image */
+	- docker image ls /* Listing all docker images  */
+
+-----------[Running a docker image]-------------------------------------
+	- docker run [docker image name]
+		- docker run hello-docker 
+ 
+----------[Pulling a docker image from Docker hub]-----------------------
+	- docker pull [image name] /* specify only image name if it exist in the docker hub  */
+		- docker pull nginx
+			or
+	- docker pull [username/image_name]
+		- docker pull ymohieldin/hello-docker 
+ ==> Running pulled image:
+	- docker run [username/image_name]
+		- docker run ymohieldin/hello-docker
+
+-----------------------[Pushing an image to Docker repository]------------
+	- docker login => [login via browser]
+	- docker tag [image_name] [dockerhub-username]/[repo-name]:[tag]
+		- docker tag hello-docker:latest ymohieldin/hello-docker   
+
+	- docker push [dockerhub-username]/[repo-name]:[tag]
+		- docker push ymohieldin/hello-docker
+		===================================
+		/*  [.dockerignore] file is like [.gitignore] */ ##
+		===================================
+
+-----------------[showing running docker containers]--------------------
+	- docker ps
+	- docker ps -a /* showing stopped containers as well */
+
+------------------------[Running images in interactive mode]------------
+	- docker run -it ubuntu
+		i -> interactive
+		t -> tty
+--------------------------------[Essentia commands]---------------------------
+	- docker run --name my-app hello-docker /*  Gives your container a specific name instead of a random one */
+
+	- docker run -d hello-docker      /*  [-d] detach -> Runs the container in the background so it doesn't block your terminal.*/
+
+	- docker run --rm hello-docker  /*  Automatically deletes the container when it stops */
+
+	- docker run -p 8080:3000 my-app /*  [p] port -> Crucial: Maps a host port to a container port. */
+
+		Note on Port Mapping: If your app runs on port 3000 inside the container,
+		you won't be able to see it in your browser until you use -p 8080:3000.
+		Then, you visit localhost:8080.
+
+	- docker container ls -a  /* getting information about images & containers <ID included>  */
+---------------------------- [Cleanup Commands]----------------------------------------
+	- docker container prune 		/* Removes all stopped containers */
+
+    - docker image prune 				/* Removes unused images */
+
+    - docker system prune			/* The "nuclear option"—cleans up everything unused */
+
+----------------------------[Run a Command in a Running Container]-------------------
+		- docker exec -it [container ID, from <docker container ls -a>] [name of program which will run]
+				- docker run redis --> keep running
+						- docker exec -it 08c3c2dbbd6e redis-cli
+			/*	 Runs [redis cli] inside the container while it's running on another terminal */
+
+			@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+			=> [sh] is the shell <terminal> of the container
+				- docker exec -it 08c3c2dbbd6e sh /*  Runs the terminal of the container */
+			@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+------------------ [Persistence: Volumes & Bind Mounts] ------------------
+-> By default, containers are temporary . Delete the container => Delete all data inside it
+(e.g., database records, uploaded images)
+-> Volumes are the solution: They "bridge" a folder inside the container to a location on your Host Machine.
+
+=> Two main types you'll use:
+
+	* Volumes (Docker Managed): Docker handles where the data is stored on your disk. You just give the volume a name.
+        Best for: Databases and production data.
+
+	* Bind Mounts (User Managed): You map a specific folder on your computer (like your project folder) to the container.
+        Best for: Development (Hot Reloading).
+
+
+	- docker run -d --name db -v my-data:/var/lib/mysql mysql  		/* -v [volume_name]:[path_inside_container] / / Even if you 'docker rm' the container, the data in 'my-				data' stays safe */
+
+
+	- docker run -v $(pwd):/app -p 3000:3000 my-node-app /* $(pwd) is your current folder. This maps your code into the container. Now, when you change code on your 			laptop, it updates inside the container INSTANTLY. */
+
+	- docker volume ls /* List all created volumes */
+
+
